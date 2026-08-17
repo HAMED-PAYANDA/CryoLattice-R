@@ -1,4 +1,13 @@
 # Superconduct-ML-Project
+
+[![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-orange?style=for-the-badge)](#)
+[![R](https://img.shields.io/badge/R-276DC3?style=for-the-badge&logo=r&logoColor=white)](https://www.r-project.org/)
+[![Kaggle](https://img.shields.io/badge/Kaggle-20BEFF?style=for-the-badge&logo=Kaggle&logoColor=white)](https://www.kaggle.com/)
+
+"Machine learning project using Superconduct dataset from Kaggle"
+
+
+# Superconduct-ML-Project
 "Machine learning project using Superconduct dataset from Kaggle"
 
 ## Project Title
