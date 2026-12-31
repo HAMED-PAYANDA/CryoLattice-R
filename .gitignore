@@ -1,0 +1,32 @@
+# R & RStudio / VS Code R
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj
+
+# renv (track renv.lock and activate.R, ignore local library binaries)
+renv/library/
+renv/local/
+renv/cellar/
+renv/lock/
+renv/python/
+renv/staging/
+
+# targets pipeline cache (reproducible locally, excluded from Git)
+_targets/
+
+# Raw & processed data artifacts (fetched reproducibly via pipeline)
+data/raw/*.csv
+data/raw/*.zip
+data/processed/*.parquet
+data/processed/*.rds
+
+# Local model pins & rendered artifacts
+models/pins_local/
+reports/*_files/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
