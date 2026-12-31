@@ -87,7 +87,7 @@ flowchart LR
 | **Other Oxide** | 26 | 92.3% | 27.2 K | **88.5%** | 20.6 K |
 | **Metallic Alloy / Intermetallic** | 915 | 99.7% *(over-wide)* | 23.3 K | **88.3%** | **8.1 K** *(~3x tighter)* |
 
-* **Top High-Confidence LN2 Screening:** Every top-10 in-domain candidate ($\hat{T}_{c,\text{low}}^{90\%} \ge 77\text{ K}$, AD $<90\%$) identified on the untouched holdout set is a verified mercury-cuprate (`Hg-Ba-Ca-Cu-O`, true $T_c$ `94-136 K`) with **100% LN2-regime precision** ($T_c \ge 94\text{ K} > 77\text{ K}$) and **94.3% empirical coverage** across all 283 screened high-$T_c$ candidates.
+* **Top High-Confidence LN2 Screening:** Every top-10 in-domain candidate ($\hat{T}_{c,\text{low}} \ge 77\text{ K}$ at 90% confidence, AD < 90%) identified on the untouched holdout set is a verified mercury-cuprate (`Hg-Ba-Ca-Cu-O`, true $T_c$ `94-136 K`) with **100% LN2-regime precision** ($T_c \ge 94\text{ K} > 77\text{ K}$) and **94.3% empirical coverage** across all 283 screened high $T_c$ candidates.
 * **Physics-Validated TreeSHAP:** Engineered orbital descriptor `phys_s_block_frac` ranks **#3 globally** (`2.06 K` mean $|\text{SHAP}|$), immediately following `el_Cu` (`10.2 K`) and `range_ThermalConductivity` (`3.17 K`).
 
 ---
