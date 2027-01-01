@@ -282,5 +282,5 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 **Hamed Payanda**
 * **GitHub:** [@HAMED-PAYANDA](https://github.com/HAMED-PAYANDA)
-* Full-Stack & AI/ML Systems Engineer — focused on reproducible scientific ML, cloud/AI systems, and production-ready model deployment.
+* Full-Stack & AI/ML Systems Engineering — focused on reproducible scientific ML, cloud/AI systems, and production-ready model deployment.
 
