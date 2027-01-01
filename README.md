@@ -1,5 +1,6 @@
 # CryoLattice-R
 
+[![CI/CD](https://github.com/HAMED-PAYANDA/CryoLattice-R/actions/workflows/ci.yml/badge.svg)](https://github.com/HAMED-PAYANDA/CryoLattice-R/actions/workflows/ci.yml)
 ![R](https://img.shields.io/badge/R-4.6.2-0F4C3A?style=flat-square&logo=r&logoColor=E5ECE9)
 ![tidymodels](https://img.shields.io/badge/tidymodels-1.5.0-1B6B4F?style=flat-square)
 ![torch](https://img.shields.io/badge/torch_for_R-0.17.0-2C3539?style=flat-square)

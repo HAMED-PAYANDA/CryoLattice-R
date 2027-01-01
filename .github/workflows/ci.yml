@@ -1,0 +1,149 @@
+name: CryoLattice-R CI/CD
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-docker-lint:
+    name: Syntax, Lockfile & Dockerfile Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup R (lightweight syntax check)
+        uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+
+      - name: Parse-check all R source, API, Shiny, DAG & test files
+        shell: Rscript {0}
+        run: |
+          r_files <- c(
+            "_targets.R",
+            list.files(c("R", "api", "app", "tests"), pattern = "\\.R$", recursive = TRUE, full.names = TRUE)
+          )
+          cat("Validating syntax for", length(r_files), "R files...\n")
+          for (f in r_files) {
+            parse(file = f)
+            cat("  [OK]", f, "\n")
+          }
+
+      - name: Validate renv.lock JSON integrity
+        run: python3 -m json.tool renv.lock > /dev/null && echo "renv.lock JSON valid."
+
+      - name: Lint Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: error
+
+  r-dag-and-tests:
+    name: R Environment, Targets DAG & Test Suite
+    needs: static-and-docker-lint
+    runs-on: ubuntu-latest
+    env:
+      RENV_CONFIG_PAK_ENABLED: FALSE
+      RENV_PATHS_CACHE: ~/.cache/R/renv
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies for R stack
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libcurl4-openssl-dev \
+            libssl-dev \
+            libxml2-dev \
+            libfontconfig1-dev \
+            libharfbuzz-dev \
+            libfribidi-dev \
+            libfreetype6-dev \
+            libpng-dev \
+            libtiff5-dev \
+            libjpeg-dev \
+            libglpk-dev \
+            libsodium-dev \
+            libgomp1 \
+            cmake
+
+      - name: Setup R with Posit Package Manager binaries
+        uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+          use-public-rspm: true
+
+      - name: Restore locked renv packages (cached)
+        uses: r-lib/actions/setup-renv@v2
+        with:
+          cache-version: 1
+
+      - name: Verify 10-node targets DAG manifest
+        shell: Rscript {0}
+        run: |
+          manifest <- targets::tar_manifest(fields = c(name, command))
+          print(manifest)
+          stopifnot(nrow(manifest) == 10L)
+          cat("[CI PASS] 10-node targets DAG manifest verified.\n")
+
+      - name: Run automated testthat suite & chemistry/leakage smoke test
+        shell: Rscript {0}
+        run: |
+          # 1. Run testthat suite across all test files
+          res <- testthat::test_dir("tests/testthat", stop_on_failure = TRUE)
+
+          # 2. Live cross-platform smoke test on chemistry taxonomy & stoichiometry key
+          source("R/01_ingest_audit.R")
+          source("R/02_chemistry_taxonomy.R")
+          source("R/03_validation_splits.R")
+
+          synth <- tibble::tibble(
+            material      = c("Y1Ba2Cu3O7", "Y2Ba4Cu6O14", "La1Fe1As1O1", "Nb3Sn1"),
+            critical_temp = c(92.0, 91.5, 26.0, 18.0),
+            Y = c(1, 2, 0, 0), Ba = c(2, 4, 0, 0), Cu = c(3, 6, 0, 0),
+            O = c(7, 14, 1, 0), La = c(0, 0, 1, 0), Fe = c(0, 0, 1, 0),
+            As = c(0, 0, 1, 0), Nb = c(0, 0, 0, 3), Sn = c(0, 0, 0, 1)
+          )
+          el_cols <- c("Y", "Ba", "Cu", "O", "La", "Fe", "As", "Nb", "Sn")
+
+          tax <- add_physics_features_and_taxonomy(synth, el_cols)
+          cs  <- add_chemsys_key(tax, el_cols)
+
+          stopifnot(
+            as.character(tax$material_family[1]) == "Cuprate",
+            as.character(tax$material_family[3]) == "Iron_Based",
+            as.character(tax$material_family[4]) == "Metallic_Alloy_Intermetallic",
+            cs$chemsys_key[1] == cs$chemsys_key[2]
+          )
+          cat("[CI PASS] Chemistry taxonomy & scale-invariant chemsys key verified on Linux.\n")
+
+  docker-build-check:
+    name: Docker Container Verification
+    needs: static-and-docker-lint
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.modified, 'Dockerfile')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build CryoLattice-R container (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: cryolattice-r:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+

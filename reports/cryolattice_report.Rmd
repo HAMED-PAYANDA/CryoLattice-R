@@ -70,7 +70,7 @@ cryo_print_theme <- function() {
 
 Standard machine-learning benchmarks on the UCI / NIMS SuperCon dataset (`21,263` superconductors) routinely report $R^2 > 0.92$ under naive random splitting. **CryoLattice-R** audits that pipeline inside a deterministic `targets` DAG and demonstrates three findings required for experimental screening:
 
-1. **Composition & Doping-Series Leakage:** Deduplicating by scale-invariant stoichiometry removes `6,126` redundant or variant records (`15,137` unique stoichiometries). Under a naive 80/20 random split, **37.0%** of test stoichiometries leak directly from training, inflating cross-validated RMSE from **11.50 K** (Chemical-System-Grouped CV) down to **9.36 K** (+22.9% optimism gap).
+1. **Composition & Doping-Series Leakage:** Deduplicating by scale-invariant stoichiometry removes `6,126` redundant or variant records (`15,137` unique stoichiometries). Under a naive 80/20 random split, **37.0%** of test stoichiometries leak directly from training, inflating cross-validated RMSE from **11.53 K** (Chemical-System-Grouped CV) down to **9.36 K** (+23.2% optimism gap).
 2. **Heteroscedastic Conformal Uncertainty:** Global CV+ conformal intervals (`probably`) under-cover high-$T_c$ **Cuprates (76.0%)** while over-covering **Metallic Alloys (99.7% at 23.3 K width)**. **Mondrian Family-Conditional Conformal Calibration** restores balanced coverage across families (**87.9% global**, **87.9% Cuprates**) while tightening Metallic Alloy bounds nearly **3x** (`8.1 K`).
 3. **Physics-Validated Explainability:** Exact TreeSHAP attributions confirm that the engineered orbital-block descriptor `phys_s_block_frac` ranks **#3 globally** (`2.06 K` mean $|\text{SHAP}|$), immediately behind `el_Cu` (`10.2 K`) and `range_ThermalConductivity` (`3.17 K`).
 
@@ -172,7 +172,7 @@ p_cov <- ggplot(df_cov, aes(x = fam, y = cov, fill = method)) +
 
 p_wid <- ggplot(df_wid, aes(x = fam, y = width, fill = method)) +
   geom_col(position = position_dodge(0.72), width = 0.64) +
-  scale_fill_manual(values = c("Global CV+" = PAL_SILVER, "Mondrian" = PAL_TEAL)) +
+  scale_fill_manual(values = c("Global CV+" = PAL_SILVER, "Mondrian" = PAL_GREEN)) +
   coord_flip() +
   labs(x = NULL, y = "Mean Width (K)", fill = NULL, title = "Interval Sharpness (K)") +
   cryo_print_theme()
@@ -225,7 +225,8 @@ ggplot(df_s, aes(x = reorder(feature, mean_abs_shap_K), y = mean_abs_shap_K,
   coord_flip() +
   labs(x = NULL, y = "Mean |TreeSHAP| Attribution (K)", fill = "Feature Origin",
        title = "Global Exact TreeSHAP Feature Importance (Top 12)") +
-  cryo_print_theme()
+  cryo_print_theme() +
+  theme(plot.margin = margin(6, 10, 6, 16))
 ```
 
 ```{r fig-ale, fig.width=7.0, fig.height=4.2, fig.cap="Family-grouped DALEX Accumulated Local Effects (ALE) profiles across the top four physical predictors."}
