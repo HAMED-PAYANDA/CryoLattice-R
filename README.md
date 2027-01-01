@@ -6,6 +6,7 @@
 ![targets](https://img.shields.io/badge/targets_DAG-1.12.1-0F4C3A?style=flat-square)
 ![renv](https://img.shields.io/badge/renv-Reproducible-4A5A54?style=flat-square)
 ![Tests](https://img.shields.io/badge/testthat-24%20Passed-1F8A65?style=flat-square)
+![License: MIT](https://img.shields.io/badge/License-MIT-D4AF37?style=flat-square)
 
 **Leakage-Free Superconductor Critical Temperature ($T_c$) Prediction, Mondrian Conformal Uncertainty Quantification, and Out-of-Distribution Screening in R.**
 
@@ -13,34 +14,72 @@
 
 ---
 
-## System Architecture
+## Architecture Diagram
+
+`CryoLattice-R` executes every modeling, conformal calibration, and explainability stage inside a deterministic 10-node `targets` DAG—blocking composition leakage before training and emitting physics attributions alongside versioned inference artifacts.
 
 ```mermaid
 flowchart LR
-    classDef ingest fill:#0B3D2E,stroke:#9BA8A3,stroke-width:1.5px,color:#E5ECE9
-    classDef core fill:#162420,stroke:#1F8A65,stroke-width:1.5px,color:#E5ECE9
-    classDef guard fill:#1E2A24,stroke:#D4AF37,stroke-width:1.5px,color:#E5ECE9
-    classDef serve fill:#242E2B,stroke:#C0C8CE,stroke-width:1.5px,color:#E5ECE9
+    UCI["📦 UCI / NIMS SuperCon<br/>train.csv + unique_m.csv<br/>21,263 Rows · SHA-256"]
 
-    A["UCI SuperCon Archive<br/>train.csv + unique_m.csv<br/>(21,263 rows · SHA-256)"]:::ingest
-    B["01_ingest_audit.R<br/>Scale-Invariant Stoich Key<br/>(15,137 unique · 37.0% leak audit)"]:::ingest
-    C["02_chemistry_taxonomy.R<br/>Orbital Blocks (s/p/d/f)<br/>& 5 Physical Families"]:::core
-    D["03_validation_splits.R<br/>Regime A Random · Regime B Chemsys<br/>Regime C LOFO Zero-Shot"]:::core
-    E["04_models_stack.R<br/>LightGBM · XGBoost · Ranger<br/>Native R Torch ResMLP · Stacks"]:::core
-    F["05_conformal_ad.R<br/>Global CV+ & Mondrian 90% PI<br/>PCA Applicability Domain OOD"]:::guard
-    G["06_physics_xai.R<br/>Exact TreeSHAP (Kelvin)<br/>& DALEX ALE Profiles"]:::guard
-    H["07_deploy_vetiver.R<br/>Versioned vetiver Pin<br/>+ Cross-Session Bundle"]:::serve
-    I["api/plumber.R<br/>REST /health /metrics<br/>/predict /screen_formula"]:::serve
-    J["app/app.R & Quarto<br/>bslib Shiny Workbench<br/>+ Scientific Manuscript"]:::serve
+    subgraph SG1["Ingestion & Chemistry"]
+        ING["🔍 Leakage & Dedup Audit<br/>01_ingest_audit.R<br/>15,137 Stoich · 37.0% Leak"]
+        TAX["⚛️ Orbital Physics & Taxonomy<br/>02_chemistry_taxonomy.R<br/>s/p/d/f Blocks · 5 Families"]
+        ING -->|Normalized Keys| TAX
+    end
 
-    A --> B --> C --> D --> E
-    E --> F
-    E --> G
-    F --> H
-    G --> H
-    H --> I
-    H --> J
+    subgraph SG2["Leakage-Free Modeling & Guardrails"]
+        VAL["🛡️ Three-Tier Validation<br/>03_validation_splits.R<br/>Random · Chemsys · LOFO"]
+        ENS["🧠 4-Family Ensemble<br/>04_models_stack.R<br/>LGB · XGB · Ranger · Torch"]
+        UQ["📐 Mondrian 90% Conformal<br/>+ PCA OOD Guard<br/>05_conformal_ad.R"]
+        VAL -->|Grouped CV| ENS
+        ENS -->|OOF Calibration| UQ
+    end
+
+    subgraph SG3["Audit & Physics XAI"]
+        XAI["🔬 Explainability & Gap Audit<br/>06_physics_xai.R<br/>TreeSHAP (K) · DALEX ALE"]
+    end
+
+    subgraph SG4["Versioned Serving & Delivery"]
+        VET["📌 Versioned Bundle<br/>07_deploy_vetiver.R<br/>vetiver Pin + RDS"]
+        API["🚀 Plumber REST API<br/>api/plumber.R :8000<br/>/predict · /screen_formula"]
+        UI["📊 Screening Workbench<br/>app/app.R (bslib Shiny)<br/>+ Quarto Manuscript"]
+        VET -->|REST JSON| API
+        VET -->|Interactive UI| UI
+    end
+
+    UCI -->|Verified Raw Data| ING
+    TAX -->|Chemsys Splits| VAL
+    TAX -.->|LOFO + SHAP/ALE| XAI
+    UQ -->|Guarded Model| VET
+    XAI -.->|SHAP + Gap Tables| VET
+
+    style UCI fill:#1D4ED8,stroke:#60A5FA,stroke-width:1.5px,color:#FFFFFF
+    style ING fill:#6D28D9,stroke:#A78BFA,stroke-width:1.5px,color:#FFFFFF
+    style TAX fill:#0E7490,stroke:#22D3EE,stroke-width:1.5px,color:#FFFFFF
+    style VAL fill:#B45309,stroke:#FBBF24,stroke-width:1.5px,color:#FFFFFF
+    style ENS fill:#C2410C,stroke:#FB923C,stroke-width:1.5px,color:#FFFFFF
+    style UQ  fill:#B91C1C,stroke:#F87171,stroke-width:1.5px,color:#FFFFFF
+    style XAI fill:#7E22CE,stroke:#C084FC,stroke-width:1.5px,color:#FFFFFF
+    style VET fill:#1E40AF,stroke:#60A5FA,stroke-width:1.5px,color:#FFFFFF
+    style API fill:#047857,stroke:#34D399,stroke-width:1.5px,color:#FFFFFF
+    style UI  fill:#0F766E,stroke:#2DD4BF,stroke-width:1.5px,color:#FFFFFF
+
+    style SG1 fill:none,stroke:#38BDF8,stroke-width:1.5px,stroke-dasharray:5 5,color:#38BDF8
+    style SG2 fill:none,stroke:#F59E0B,stroke-width:1.5px,stroke-dasharray:5 5,color:#F59E0B
+    style SG3 fill:none,stroke:#A855F7,stroke-width:1.5px,stroke-dasharray:5 5,color:#A855F7
+    style SG4 fill:none,stroke:#10B981,stroke-width:1.5px,stroke-dasharray:5 5,color:#10B981
 ```
+
+---
+
+## Visual Proof & Demo
+
+### Deterministic 10-Node `targets` Pipeline DAG (`targets::tar_visnetwork()`)
+
+![CryoLattice-R Targets DAG](demo1.png)
+
+*End-to-end dependency graph verified via `targets::tar_manifest()` and `targets::tar_visnetwork(targets_only = TRUE)`, linking raw UCI ingestion (`raw_files`) through grouped validation (`regimes`), 4-family ensemble stacking (`ensemble`), conformal UQ/OOD calibration (`uq_ad`), and physics XAI (`xai_res`) into versioned deployment (`serving_artifacts`).*
 
 ---
 
