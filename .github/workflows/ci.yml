@@ -109,11 +109,11 @@ jobs:
           synth <- tibble::tibble(
             material      = c("Y1Ba2Cu3O7", "Y2Ba4Cu6O14", "La1Fe1As1O1", "Nb3Sn1"),
             critical_temp = c(92.0, 91.5, 26.0, 18.0),
-            Y = c(1, 2, 0, 0), Ba = c(2, 4, 0, 0), Cu = c(3, 6, 0, 0),
-            O = c(7, 14, 1, 0), La = c(0, 0, 1, 0), Fe = c(0, 0, 1, 0),
-            As = c(0, 0, 1, 0), Nb = c(0, 0, 0, 3), Sn = c(0, 0, 0, 1)
+            el_Y = c(1, 2, 0, 0), el_Ba = c(2, 4, 0, 0), el_Cu = c(3, 6, 0, 0),
+            el_O = c(7, 14, 1, 0), el_La = c(0, 0, 1, 0), el_Fe = c(0, 0, 1, 0),
+            el_As = c(0, 0, 1, 0), el_Nb = c(0, 0, 0, 3), el_Sn = c(0, 0, 0, 1)
           )
-          el_cols <- c("Y", "Ba", "Cu", "O", "La", "Fe", "As", "Nb", "Sn")
+          el_cols <- c("el_Y", "el_Ba", "el_Cu", "el_O", "el_La", "el_Fe", "el_As", "el_Nb", "el_Sn")
 
           tax <- add_physics_features_and_taxonomy(synth, el_cols)
           cs  <- add_chemsys_key(tax, el_cols)
