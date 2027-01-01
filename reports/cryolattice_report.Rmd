@@ -1,0 +1,264 @@
+---
+title: "CryoLattice-R: Technical & Scientific Report"
+subtitle: "Leakage-Free Superconductor Critical Temperature Prediction, Mondrian Conformal Uncertainty Quantification, and Physics-Aware Explainability"
+author: "Hamed Payanda"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 2
+    number_sections: true
+    latex_engine: pdflatex
+    fig_caption: true
+geometry: margin=0.85in
+colorlinks: true
+linkcolor: cryogreen
+urlcolor: cryogreen
+citecolor: cryogreen
+fontsize: 10pt
+header-includes:
+  - \usepackage{booktabs}
+  - \usepackage{float}
+  - \usepackage{xcolor}
+  - \definecolor{cryogreen}{HTML}{0F4C3A}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo      = FALSE,
+  warning   = FALSE,
+  message   = FALSE,
+  fig.align = "center",
+  fig.pos   = "H",
+  dpi       = 300
+)
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(patchwork)
+library(knitr)
+
+BUNDLE <- readRDS("../models/pins_local/cryolattice_serving_bundle.rds")
+
+PAL_GREEN  <- "#0F4C3A"
+PAL_TEAL   <- "#1F8A65"
+PAL_SILVER <- "#64748B"
+PAL_GOLD   <- "#B8860B"
+PAL_DARK   <- "#111827"
+
+cryo_print_theme <- function() {
+  theme_minimal(base_size = 10) +
+    theme(
+      panel.grid.major = element_line(color = "#E5E7EB", linewidth = 0.35),
+      panel.grid.minor = element_blank(),
+      text             = element_text(color = PAL_DARK),
+      axis.text        = element_text(color = "#374151"),
+      axis.title       = element_text(color = PAL_DARK, face = "bold"),
+      plot.title       = element_text(color = PAL_GREEN, face = "bold", size = 11),
+      plot.subtitle    = element_text(color = PAL_SILVER, size = 8.5),
+      legend.position  = "bottom",
+      strip.background = element_rect(fill = "#F3F4F6", color = NA),
+      strip.text       = element_text(color = PAL_DARK, face = "bold", size = 8.5)
+    )
+}
+```
+
+\newpage
+
+# Executive Summary
+
+Standard machine-learning benchmarks on the UCI / NIMS SuperCon dataset (`21,263` superconductors) routinely report $R^2 > 0.92$ under naive random splitting. **CryoLattice-R** audits that pipeline inside a deterministic `targets` DAG and demonstrates three findings required for experimental screening:
+
+1. **Composition & Doping-Series Leakage:** Deduplicating by scale-invariant stoichiometry removes `6,126` redundant or variant records (`15,137` unique stoichiometries). Under a naive 80/20 random split, **37.0%** of test stoichiometries leak directly from training, inflating cross-validated RMSE from **11.50 K** (Chemical-System-Grouped CV) down to **9.36 K** (+22.9% optimism gap).
+2. **Heteroscedastic Conformal Uncertainty:** Global CV+ conformal intervals (`probably`) under-cover high-$T_c$ **Cuprates (76.0%)** while over-covering **Metallic Alloys (99.7% at 23.3 K width)**. **Mondrian Family-Conditional Conformal Calibration** restores balanced coverage across families (**87.9% global**, **87.9% Cuprates**) while tightening Metallic Alloy bounds nearly **3x** (`8.1 K`).
+3. **Physics-Validated Explainability:** Exact TreeSHAP attributions confirm that the engineered orbital-block descriptor `phys_s_block_frac` ranks **#3 globally** (`2.06 K` mean $|\text{SHAP}|$), immediately behind `el_Cu` (`10.2 K`) and `range_ThermalConductivity` (`3.17 K`).
+
+# Dataset Leakage Audit & Chemistry Taxonomy
+
+All raw records from `train.csv` and `unique_m.csv` are cryptographically verified (SHA-256), fused row-by-row, normalized to scale-invariant stoichiometry keys, and partitioned into five mutually exclusive physical families alongside $s/p/d/f$-orbital block fractions.
+
+```{r tbl-audit}
+BUNDLE$audit_report |>
+  rename(Metric = metric, Value = value) |>
+  kable(booktabs = TRUE, caption = "Automated UCI SuperCon deduplication, stoichiometry leakage, and aleatoric experimental noise audit.")
+```
+
+```{r tbl-taxonomy}
+BUNDLE$taxonomy_summary |>
+  mutate(material_family = gsub("_", " ", as.character(material_family))) |>
+  rename(
+    Family = material_family,
+    N = n_materials,
+    `Share (%)` = share_pct,
+    `Med Tc (K)` = tc_median_K,
+    `IQR (K)` = tc_iqr_K,
+    `Max Tc (K)` = tc_max_K,
+    `>=77K (%)` = pct_above_LN2_77K
+  ) |>
+  kable(booktabs = TRUE, caption = "Mutually exclusive superconductor family taxonomy across deduplicated stoichiometries.")
+```
+
+# Three-Tier Validation & 4-Family Ensemble
+
+To measure generalization honestly, **CryoLattice-R** evaluates an identical LightGBM probe across **Regime A** (Naive Random CV on raw data), **Regime B** (Chemical-System-Grouped CV blocking doping-series overlap), and **Regime C** (Leave-One-Family-Out zero-shot extrapolation), before training four model families (**LightGBM**, **XGBoost**, **Ranger**, and a native R **`torch` Residual MLP**) evaluated on an untouched chemical-system holdout split (`n = 2,724`).
+
+```{r fig-gap-lofo, fig.width=7.2, fig.height=3.4, fig.cap="Left: Three-tier validation optimism gap (RMSE in Kelvin). Right: Leave-One-Family-Out zero-shot extrapolation RMSE by physical class."}
+df_gap <- BUNDLE$optimism_gap_table |>
+  mutate(regime_lbl = factor(
+    regime,
+    levels = c("A_Naive_Random_CV_Raw", "B_Chemsys_Grouped_CV_Clean", "C_Leave_One_Family_Out_ZeroShot"),
+    labels = c("A: Naive\nRandom", "B: Chemsys\nGrouped", "C: LOFO\nZero-Shot")
+  ))
+
+p1 <- ggplot(df_gap, aes(x = regime_lbl, y = rmse, fill = regime_lbl)) +
+  geom_col(width = 0.58, show.legend = FALSE) +
+  geom_text(aes(label = paste0(rmse, " K\n(R2=", rsq, ")")),
+            vjust = -0.25, color = PAL_DARK, size = 2.9, fontface = "bold") +
+  scale_fill_manual(values = c(PAL_SILVER, PAL_GREEN, PAL_GOLD)) +
+  ylim(0, max(df_gap$rmse) * 1.24) +
+  labs(x = NULL, y = "CV RMSE (K)", title = "Optimism-Gap Benchmark") +
+  cryo_print_theme()
+
+df_lofo <- BUNDLE$lofo_by_family |>
+  mutate(fam_lbl = gsub("_", " ", as.character(material_family)))
+
+p2 <- ggplot(df_lofo, aes(x = reorder(fam_lbl, rmse_K), y = rmse_K)) +
+  geom_col(fill = PAL_TEAL, width = 0.58) +
+  geom_text(aes(label = paste0(rmse_K, " K")), hjust = -0.15, color = PAL_DARK, size = 2.9) +
+  coord_flip() +
+  ylim(0, max(df_lofo$rmse_K) * 1.24) +
+  labs(x = NULL, y = "Zero-Shot RMSE (K)", title = "LOFO Collapse by Family") +
+  cryo_print_theme()
+
+p1 + p2 + plot_layout(widths = c(1, 1.15))
+```
+
+```{r tbl-leaderboard}
+BUNDLE$holdout_leaderboard |>
+  mutate(model = gsub("_", " ", model)) |>
+  rename(
+    `Model Family` = model,
+    `Holdout RMSE (K)` = rmse_K,
+    `Holdout MAE (K)` = mae_K,
+    `Holdout R2` = rsq
+  ) |>
+  kable(booktabs = TRUE, caption = "Untouched chemical-system holdout leaderboard (zero shared elemental systems with training).")
+```
+
+# Conformal Uncertainty & Applicability Domain Guard
+
+Because Cuprates exhibit more than 10x the interquartile temperature spread of Metallic Alloys (`53.9 K` vs. `4.85 K`), global conformal quantiles misallocate interval width. Partitioning calibration residuals by family (Mondrian Conformal) paired with a 95%-variance PCA Applicability Domain (`applicable`) provides calibrated intervals and out-of-distribution alerts.
+
+```{r fig-conformal, fig.width=7.2, fig.height=3.4, fig.cap="Comparison of Global CV+ vs. Mondrian Family-Conditional 90% conformal intervals across untouched holdout families (left: empirical coverage; right: mean interval width in Kelvin)."}
+df_cov <- BUNDLE$conformal_by_family |>
+  mutate(fam = gsub("_", " ", as.character(material_family))) |>
+  select(fam, `Global CV+` = cv_cov_pct, `Mondrian` = mondrian_cov_pct) |>
+  pivot_longer(-fam, names_to = "method", values_to = "cov")
+
+df_wid <- BUNDLE$conformal_by_family |>
+  mutate(fam = gsub("_", " ", as.character(material_family))) |>
+  select(fam, `Global CV+` = cv_width_K, `Mondrian` = mondrian_width_K) |>
+  pivot_longer(-fam, names_to = "method", values_to = "width")
+
+p_cov <- ggplot(df_cov, aes(x = fam, y = cov, fill = method)) +
+  geom_hline(yintercept = 90, linetype = "dashed", color = PAL_GOLD, linewidth = 0.6) +
+  geom_col(position = position_dodge(0.72), width = 0.64) +
+  scale_fill_manual(values = c("Global CV+" = PAL_SILVER, "Mondrian" = PAL_GREEN)) +
+  coord_flip() +
+  ylim(0, 105) +
+  labs(x = NULL, y = "Empirical Coverage (%)", fill = NULL, title = "90% Coverage by Family") +
+  cryo_print_theme()
+
+p_wid <- ggplot(df_wid, aes(x = fam, y = width, fill = method)) +
+  geom_col(position = position_dodge(0.72), width = 0.64) +
+  scale_fill_manual(values = c("Global CV+" = PAL_SILVER, "Mondrian" = PAL_TEAL)) +
+  coord_flip() +
+  labs(x = NULL, y = "Mean Width (K)", fill = NULL, title = "Interval Sharpness (K)") +
+  cryo_print_theme()
+
+p_cov + p_wid + plot_layout(guides = "collect") & theme(legend.position = "bottom")
+```
+
+```{r tbl-conformal}
+BUNDLE$conformal_by_family |>
+  mutate(material_family = gsub("_", " ", as.character(material_family))) |>
+  rename(
+    Family = material_family,
+    N = n,
+    `CV+ Cov (%)` = cv_cov_pct,
+    `CV+ Width (K)` = cv_width_K,
+    `Mond. Cov (%)` = mondrian_cov_pct,
+    `Mond. Width (K)` = mondrian_width_K
+  ) |>
+  kable(booktabs = TRUE, caption = "Global CV+ vs. Mondrian family-conditional 90% conformal calibration metrics.")
+```
+
+```{r tbl-ln2}
+BUNDLE$top_ln2_candidates |>
+  mutate(material_family = gsub("_", " ", as.character(material_family))) |>
+  rename(
+    Material = material,
+    Family = material_family,
+    `True (K)` = truth,
+    `Pred (K)` = lgb_pred,
+    `Low 90%` = mondrian_lower,
+    `High 90%` = mondrian_upper,
+    `AD Pctl` = ad_pctl
+  ) |>
+  kable(booktabs = TRUE, caption = "Top 10 high-confidence in-domain liquid-nitrogen candidates (Mondrian 90% lower bound >= 77 K, AD < 90%).")
+```
+
+# Multicollinearity-Aware Physics Explainability
+
+Because the 81 UCI thermodynamic descriptors are heavily collinear, **CryoLattice-R** pairs exact TreeSHAP attributions (in Kelvin) with `DALEX` Accumulated Local Effects (ALE) curves grouped by superconductor family.
+
+```{r fig-shap, fig.width=6.8, fig.height=3.6, fig.cap="Global top-12 exact TreeSHAP feature attributions (mean |SHAP| in Kelvin), highlighting engineered orbital-block physics descriptors in gold."}
+df_s <- BUNDLE$global_shap_importance |> slice_head(n = 12)
+ggplot(df_s, aes(x = reorder(feature, mean_abs_shap_K), y = mean_abs_shap_K,
+                 fill = grepl("^phys_", feature))) +
+  geom_col(width = 0.66) +
+  scale_fill_manual(
+    values = c("FALSE" = PAL_GREEN, "TRUE" = PAL_GOLD),
+    labels = c("FALSE" = "UCI / Elemental", "TRUE" = "Engineered Orbital Physics")
+  ) +
+  coord_flip() +
+  labs(x = NULL, y = "Mean |TreeSHAP| Attribution (K)", fill = "Feature Origin",
+       title = "Global Exact TreeSHAP Feature Importance (Top 12)") +
+  cryo_print_theme()
+```
+
+```{r fig-ale, fig.width=7.0, fig.height=4.2, fig.cap="Family-grouped DALEX Accumulated Local Effects (ALE) profiles across the top four physical predictors."}
+df_ale <- BUNDLE$ale_table
+grp_col <- if ("_groups_" %in% names(df_ale)) "_groups_" else "_label_"
+df_ale[[grp_col]] <- gsub("_", " ", as.character(df_ale[[grp_col]]))
+
+ggplot(df_ale, aes(x = `_x_`, y = `_yhat_`, color = .data[[grp_col]])) +
+  geom_line(linewidth = 0.85) +
+  facet_wrap(~ `_vname_`, scales = "free_x", ncol = 2) +
+  scale_color_manual(values = c(PAL_GOLD, PAL_TEAL, "#2563EB", PAL_SILVER, "#B91C1C")) +
+  labs(x = "Feature Value", y = "Accumulated Local Effect on Tc (K)", color = "Family",
+       title = "Multicollinearity-Aware ALE Profiles by Superconductor Family") +
+  cryo_print_theme()
+```
+
+```{r tbl-flagship}
+BUNDLE$flagship_local_shap |>
+  mutate(material_family = gsub("_", " ", as.character(material_family))) |>
+  rename(
+    Family = material_family,
+    Material = material,
+    `True Tc (K)` = true_tc_K,
+    Feature = feature,
+    `SHAP (K)` = shap_contrib_K
+  ) |>
+  kable(booktabs = TRUE, caption = "Local exact TreeSHAP breakdowns (top 5 drivers in Kelvin) for flagship holdout materials across all five families.")
+```
+
+# Reproducibility & Production Deployment
+
+- **Environment Lock:** Managed via `renv` (`renv.lock`, R `4.6.2`, `tidymodels 1.5.0`, `torch 0.17.0`, `targets 1.12.1`).
+- **Deterministic DAG:** All 10 stages run end-to-end via `targets::tar_make()` in `_targets.R`.
+- **Verification Suite:** 24 automated `testthat` assertions (`test-ingest_audit.R`, `test-validation_leakage.R`, `test-conformal_ad_xai.R`) pass with zero failures.
+- **Serving Interfaces:** Versioned `vetiver` pin served by `api/plumber.R` (containerized via `Dockerfile`) alongside the interactive `bslib` Shiny workbench (`app/app.R`).
+

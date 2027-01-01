@@ -183,6 +183,14 @@ quarto render reports/scientific_report.qmd
 
 ---
 
+## Scientific Report (PDF & R Markdown)
+
+* **Compiled PDF Manuscript:** [`reports/cryolattice_report.pdf`](reports/cryolattice_report.pdf)
+* **Reproducible R Markdown Source:** [`reports/cryolattice_report.Rmd`](reports/cryolattice_report.Rmd)
+* **Quarto HTML Source:** [`reports/scientific_report.qmd`](reports/scientific_report.qmd)
+
+---
+
 ## Citation & Data Attribution
 
 Dataset derived from the **UCI Machine Learning Repository — Superconductivty Data (ID: 464)** (Kam Hamidieh, 2018; originally sourced from Japan's NIMS SuperCon database).
